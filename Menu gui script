@@ -1,686 +1,785 @@
---==================================================
--- menu guu by ms storen 
--- kinda lag...
---==================================================
+-- [[ Rscripts Risk Notice ]]
+-- This script is not verified by rscripts.net. Deal with caution.
+--
+-- Stay safe:
+--   • Never log in on unofficial Roblox sites or lookalike domains.
+--   • Real Roblox links use roblox.com (check the .com ending).
+--   • Treat fake Roblox login / "claim reward" pages as phishing.
+-- [[ End Rscripts Risk Notice ]]
 
-local Players = game:GetService("Players")
-local Workspace = game:GetService("Workspace")
-local UIS = game:GetService("UserInputService")
-local RunService = game:GetService("RunService")
-local TweenService = game:GetService("TweenService")
-
-local Player = Players.LocalPlayer
-local PlayerGui = Player:WaitForChild("PlayerGui")
-
--- ASSETS
-local BG_IMAGE = "rbxassetid://105232558442634"
-local HOME_IMAGE = "rbxassetid://121041620577917"
-local INTRO_IMAGE = "rbxassetid://120820682509222"
-local INTRO_SOUND = "rbxassetid://99936497230394"
-
--- SETTINGS
-local HITBOX_SIZE = Vector3.new(30, 30, 30)
-local HITBOX_NAME = "Hitbox expender by epiclnfantry"
-local REPAIR_RANGE = 14
-local REPAIR_INTERVAL = 0.25
-local BACKPACK_INTERVAL = 0.1
-local DEFAULT_SPEED = 19
-local BONUS_SPEED = 5
-
-local RED = Color3.fromRGB(225, 25, 35)
-local WHITE = Color3.fromRGB(255, 255, 255)
-local BLACK = Color3.fromRGB(12, 12, 15)
-local DARK = Color3.fromRGB(24, 24, 28)
-
-local State = {
-    Runner = false,
-    Bomber = false,
-    Cuirassier = false,
-    Zapper = false,
-    Hitbox = false,
-    Repair = false,
-    Speed = false,
-    Backpack = false,
-    Callout = false
+local Config = {
+    KillAuraRadius   = 16,
+    MaxCleaveTargets = 3,
+    UseWeaponMaxHits = true,
+    AttackCooldown   = 0.12,
+    TargetHead       = true,
+    AutoRepair       = true,
+    RepairRadius     = 14,
+    RepairInterval   = 0.25,
+    HoldKey          = Enum.KeyCode.C
 }
 
-local zombieHighlights = {}
-local trackedNPCs = {}
-local speedConnection
-local lastSpeed = DEFAULT_SPEED
-local internalSpeedChange = false
-local backpackOriginalState
-local backpackGuiRef
+local workspace         = workspace
+local Players           = game:GetService("Players")
+local RunService        = game:GetService("RunService")
+local StarterGui        = game:GetService("StarterGui")
+local UserInputService  = game:GetService("UserInputService")
+local CollectionService = game:GetService("CollectionService")
+local LocalPlayer       = Players.LocalPlayer
 
-local Character
-local Humanoid
-local RootPart
-
-local function updateCharacter(character)
-    Character = character
-    Humanoid = character:WaitForChild("Humanoid", 10)
-    RootPart = character:WaitForChild("HumanoidRootPart", 10)
-end
-
-if Player.Character then
-    task.spawn(updateCharacter, Player.Character)
-end
-
-Player.CharacterAdded:Connect(function(character)
-    task.spawn(updateCharacter, character)
-end)
-
--- CLEAN OLD UI
-for _, name in ipairs({"MS_Storen_Menu", "MS_Storen_Intro"}) do
-    local old = PlayerGui:FindFirstChild(name)
-    if old then old:Destroy() end
-end
-
--- INTRO: SHOW 0.5s, FADE 0.7s, DESTROY
-local intro = Instance.new("ScreenGui")
-intro.Name = "MS_Storen_Intro"
-intro.IgnoreGuiInset = true
-intro.ResetOnSpawn = false
-intro.DisplayOrder = 999
-intro.Parent = PlayerGui
-
-local introImage = Instance.new("ImageLabel")
-introImage.Size = UDim2.fromScale(1, 1)
-introImage.BackgroundColor3 = BLACK
-introImage.BackgroundTransparency = 1
-introImage.Image = INTRO_IMAGE
-introImage.ScaleType = Enum.ScaleType.Stretch
-introImage.Parent = intro
-
-local introSound = Instance.new("Sound")
-introSound.SoundId = INTRO_SOUND
-introSound.Volume = 3
-introSound.Parent = intro
-introSound:Play()
-
-task.spawn(function()
-    task.wait(0.5)
-    if not intro.Parent then return end
-    local fade = TweenService:Create(
-        introImage,
-        TweenInfo.new(0.7, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-        {ImageTransparency = 1, BackgroundTransparency = 1}
-    )
-    fade:Play()
-    fade.Completed:Wait()
-    if intro.Parent then intro:Destroy() end
-end)
-
--- MAIN GUI
-local gui = Instance.new("ScreenGui")
-gui.Name = "MS_Storen_Menu"
-gui.ResetOnSpawn = false
-gui.IgnoreGuiInset = true
-gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
-gui.Parent = PlayerGui
-
-local function corner(object, radius)
-    local c = Instance.new("UICorner")
-    c.CornerRadius = UDim.new(0, radius)
-    c.Parent = object
-end
-
-local main = Instance.new("Frame")
-main.Name = "Main"
-main.Size = UDim2.fromOffset(220, 300)
-main.Position = UDim2.new(0.5, -110, 0.5, -150)
-main.BackgroundColor3 = BLACK
-main.BorderSizePixel = 0
-main.ClipsDescendants = true
-main.Parent = gui
-corner(main, 10)
-
-local background = Instance.new("ImageLabel")
-background.Name = "Background"
-background.Size = UDim2.fromScale(1, 1)
-background.BackgroundTransparency = 1
-background.Image = BG_IMAGE
-background.ImageTransparency = 0.25
-background.ScaleType = Enum.ScaleType.Stretch
-background.Parent = main
-
-local title = Instance.new("Frame")
-title.Name = "Title"
-title.Size = UDim2.new(1, 0, 0, 42)
-title.BackgroundColor3 = BLACK
-title.BackgroundTransparency = 0.15
-title.BorderSizePixel = 0
-title.Parent = main
-
-local home = Instance.new("ImageLabel")
-home.Size = UDim2.fromOffset(25, 25)
-home.Position = UDim2.fromOffset(8, 8)
-home.BackgroundTransparency = 1
-home.Image = HOME_IMAGE
-home.ImageColor3 = WHITE
-home.Parent = title
-
-local titleText = Instance.new("TextLabel")
-titleText.Position = UDim2.fromOffset(39, 0)
-titleText.Size = UDim2.new(1, -42, 1, 0)
-titleText.BackgroundTransparency = 1
-titleText.Text = "menu gui by ms storen V 1"
-titleText.TextColor3 = WHITE
-titleText.TextSize = 12
-titleText.Font = Enum.Font.GothamBold
-titleText.TextXAlignment = Enum.TextXAlignment.Left
-titleText.Parent = title
-
-local scroll = Instance.new("ScrollingFrame")
-scroll.Name = "Functions"
-scroll.Position = UDim2.fromOffset(6, 47)
-scroll.Size = UDim2.new(1, -12, 1, -53)
-scroll.BackgroundTransparency = 1
-scroll.BorderSizePixel = 0
-scroll.ScrollBarThickness = 2
-scroll.ScrollBarImageColor3 = RED
-scroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
-scroll.CanvasSize = UDim2.new()
-scroll.Parent = main
-
-local layout = Instance.new("UIListLayout")
-layout.Padding = UDim.new(0, 3)
-layout.SortOrder = Enum.SortOrder.LayoutOrder
-layout.Parent = scroll
-
-local padding = Instance.new("UIPadding")
-padding.PaddingTop = UDim.new(0, 2)
-padding.PaddingBottom = UDim.new(0, 5)
-padding.Parent = scroll
-
-local order = 0
-
-local function section(name)
-    order += 1
-    local frame = Instance.new("Frame")
-    frame.Name = name .. "_Section"
-    frame.Size = UDim2.new(1, -3, 0, 23)
-    frame.BackgroundColor3 = WHITE
-    frame.BackgroundTransparency = 0.08
-    frame.BorderSizePixel = 0
-    frame.LayoutOrder = order
-    frame.Parent = scroll
-    corner(frame, 5)
-
-    local label = Instance.new("TextLabel")
-    label.Size = UDim2.new(1, -10, 1, 0)
-    label.Position = UDim2.fromOffset(5, 0)
-    label.BackgroundTransparency = 1
-    label.Text = "— " .. name .. " —"
-    label.TextColor3 = RED
-    label.Font = Enum.Font.GothamBold
-    label.TextSize = 11
-    label.Parent = frame
-end
-
-local function toggle(name, callback)
-    order += 1
-    local button = Instance.new("TextButton")
-    button.Name = name
-    button.Size = UDim2.new(1, -3, 0, 30)
-    button.BackgroundColor3 = BLACK
-    button.BorderSizePixel = 0
-    button.Text = ""
-    button.AutoButtonColor = false
-    button.LayoutOrder = order
-    button.Parent = scroll
-    corner(button, 5)
-
-    local label = Instance.new("TextLabel")
-    label.Size = UDim2.new(1, -60, 1, 0)
-    label.Position = UDim2.fromOffset(8, 0)
-    label.BackgroundTransparency = 1
-    label.Text = name
-    label.TextColor3 = RED
-    label.TextSize = 11
-    label.Font = Enum.Font.GothamBold
-    label.TextXAlignment = Enum.TextXAlignment.Left
-    label.Parent = button
-
-    local switch = Instance.new("Frame")
-    switch.Size = UDim2.fromOffset(38, 19)
-    switch.Position = UDim2.new(1, -45, 0.5, -9)
-    switch.BackgroundColor3 = Color3.fromRGB(38, 38, 42)
-    switch.BorderSizePixel = 0
-    switch.Parent = button
-    corner(switch, 5)
-
-    local switchText = Instance.new("TextLabel")
-    switchText.Size = UDim2.fromScale(1, 1)
-    switchText.BackgroundTransparency = 1
-    switchText.Text = "OFF"
-    switchText.TextColor3 = WHITE
-    switchText.Font = Enum.Font.GothamBold
-    switchText.TextSize = 9
-    switchText.Parent = switch
-
-    local enabled = false
-    local function refresh()
-        label.TextColor3 = enabled and WHITE or RED
-        switch.BackgroundColor3 = enabled and RED or Color3.fromRGB(38, 38, 42)
-        switchText.Text = enabled and "ON" or "OFF"
-    end
-
-    button.Activated:Connect(function()
-        enabled = not enabled
-        refresh()
-        callback(enabled)
+local function notify(title, text, duration)
+    pcall(function()
+        StarterGui:SetCore("SendNotification", {
+            Title    = title,
+            Text     = text,
+            Duration = duration or 4
+        })
     end)
-    return button
 end
 
--- ZOMBIE ESP
-section("ZOMBIE ESP")
-toggle("Runner ESP", function(v) State.Runner = v end)
-toggle("Bomber ESP", function(v) State.Bomber = v end)
-toggle("Cuirassier ESP", function(v) State.Cuirassier = v end)
-toggle("Zapper ESP", function(v) State.Zapper = v end)
+local env = (type(getgenv) == "function" and getgenv()) or nil
+local ok, err = pcall(function()
 
--- HITBOX
-section("HITBOX")
-local function removeHitboxes()
-    for npc, hitbox in pairs(trackedNPCs) do
-        if hitbox and hitbox.Parent then hitbox:Destroy() end
-        trackedNPCs[npc] = nil
+local tick              = tick
+local task_defer        = task.defer
+local math_random       = math.random
+local math_max          = math.max
+local math_sqrt         = math.sqrt
+local Vector3_new       = Vector3.new
+local table_clear       = table.clear
+local table_insert      = table.insert
+local Instance_new      = Instance.new
+local Color3_fromRGB    = Color3.fromRGB
+local UDim2_new         = UDim2.new
+local UDim_new          = UDim.new
+
+local UP_VECTOR         = Vector3_new(0, 1, 0)
+local KILL_RADIUS_SQ    = Config.KillAuraRadius * Config.KillAuraRadius
+local REPAIR_RADIUS_SQ  = Config.RepairRadius * Config.RepairRadius
+
+if env and env.GB_Cleanup then
+    pcall(env.GB_Cleanup)
+end
+
+local auraEnabled     = false
+local listeningForKey = false
+local lastAttackTick  = 0
+local lastRepairTick = 0
+local currentWeapon  = nil
+local currentHammer  = nil
+
+local globalConns       = {}
+local charConns         = {}
+local zombieFolderConns = {}
+local buildingConns     = {}
+
+local zombieList  = {}
+local zombieCache = {} -- [model] = data (with .Index in zombieList)
+
+local repairList  = {}
+local repairCache = {} -- [model] = data (with .Index in repairList)
+
+local targetBuffer = {
+    { Model = nil, Data = nil, DistSq = math.huge },
+    { Model = nil, Data = nil, DistSq = math.huge },
+    { Model = nil, Data = nil, DistSq = math.huge }
+}
+
+local repairParams = RaycastParams.new()
+repairParams.IgnoreWater = true
+repairParams.FilterType = Enum.RaycastFilterType.Exclude
+
+local MeleeNames = {
+    ["Sabre"] = true, ["Heavy Sabre"] = true, ["CaptainSabre"] = true,
+    ["Arming Sword"] = true, ["Captain's Arming Sword"] = true, ["Arming Sword w_ Shield"] = true,
+    ["Sword & Shield"] = true,
+    ["Axe"] = true, ["BoardingAxe"] = true, ["BoardingPike"] = true, ["HandAxe"] = true,
+    ["Pickaxe"] = true, ["Poleaxe"] = true, ["Spade"] = true, ["Shovel"] = true,
+    ["Stake"] = true, ["Spontoon"] = true, ["Baton"] = true, ["DoctorCane"] = true,
+    ["DeliciousLeg"] = true, ["Machete"] = true, ["LeRevenant"] = true,
+    ["Sledgehammer"] = true, ["Sword Bayonet"] = true, ["Lance"] = true,
+    ["PocketKnife"] = true, ["Forgehammer"] = true, ["ModernHammer"] = true
+}
+
+local HammerNames = {
+    ["Hammer"] = true, ["ClawHammer"] = true, ["Welder"] = true
+}
+
+local function getSafeGuiParent()
+    if type(gethui) == "function" then
+        local okGui, hui = pcall(gethui)
+        if okGui and hui then return hui end
     end
+    local okCore, coreGui = pcall(function()
+        return game:GetService("CoreGui")
+    end)
+    if okCore and coreGui then return coreGui end
+    return LocalPlayer:WaitForChild("PlayerGui")
 end
 
-local function setupNPC(npc)
-    if not State.Hitbox or not npc:IsA("Model") or trackedNPCs[npc] then return end
-    if Players:GetPlayerFromCharacter(npc) then return end
-    local head = npc:FindFirstChild("Head")
-    if not head or not head:IsA("BasePart") or npc:FindFirstChild(HITBOX_NAME) then return end
+local ScreenGui = Instance_new("ScreenGui")
+ScreenGui.Name = "RobloxGuiOverlay"
+ScreenGui.ResetOnSpawn = false
+ScreenGui.DisplayOrder = 999
+ScreenGui.IgnoreGuiInset = true
+ScreenGui.Enabled = true
+ScreenGui.Parent = getSafeGuiParent()
 
-    local hitbox = Instance.new("Part")
-    hitbox.Name = HITBOX_NAME
-    hitbox.Size = HITBOX_SIZE
-    hitbox.Transparency = 1
-    hitbox.CanCollide = false
-    hitbox.CanTouch = false
-    hitbox.CanQuery = true
-    hitbox.Massless = true
-    hitbox.CFrame = head.CFrame
-    hitbox.Parent = npc
+local IndicatorFrame = Instance_new("Frame")
+IndicatorFrame.Size = UDim2_new(0, 170, 0, 32)
+IndicatorFrame.Position = UDim2_new(0.5, -85, 0.88, 0)
+IndicatorFrame.BackgroundColor3 = Color3_fromRGB(15, 15, 20)
+IndicatorFrame.BackgroundTransparency = 0.25
+IndicatorFrame.BorderSizePixel = 0
+IndicatorFrame.Visible = false
+IndicatorFrame.Parent = ScreenGui
 
-    local weld = Instance.new("WeldConstraint")
-    weld.Part0 = head
-    weld.Part1 = hitbox
-    weld.Parent = hitbox
-    trackedNPCs[npc] = hitbox
+local UICorner = Instance_new("UICorner")
+UICorner.CornerRadius = UDim_new(0, 6)
+UICorner.Parent = IndicatorFrame
+
+local UIStroke = Instance_new("UIStroke")
+UIStroke.Thickness = 1.5
+UIStroke.Color = Color3_fromRGB(0, 255, 150)
+UIStroke.Parent = IndicatorFrame
+
+local StatusLabel = Instance_new("TextLabel")
+StatusLabel.Size = UDim2_new(1, 0, 1, 0)
+StatusLabel.BackgroundTransparency = 1
+StatusLabel.Font = Enum.Font.GothamBold
+StatusLabel.TextColor3 = Color3_fromRGB(0, 255, 150)
+StatusLabel.TextSize = 12
+StatusLabel.Text = "★ KILL AURA: ON ★"
+StatusLabel.Parent = IndicatorFrame
+
+local MainFrame = Instance_new("Frame")
+MainFrame.Size = UDim2_new(0, 210, 0, 128)
+MainFrame.Position = UDim2_new(0, 20, 0.5, -64)
+MainFrame.BackgroundColor3 = Color3_fromRGB(18, 18, 24)
+MainFrame.BackgroundTransparency = 0.15
+MainFrame.BorderSizePixel = 0
+MainFrame.Active = true
+MainFrame.Draggable = true
+MainFrame.Visible = true
+MainFrame.Parent = ScreenGui
+
+local MainCorner = Instance_new("UICorner")
+MainCorner.CornerRadius = UDim_new(0, 8)
+MainCorner.Parent = MainFrame
+
+local MainStroke = Instance_new("UIStroke")
+MainStroke.Thickness = 1.5
+MainStroke.Color = Color3_fromRGB(0, 255, 150)
+MainStroke.Parent = MainFrame
+
+local TitleLabel = Instance_new("TextLabel")
+TitleLabel.Size = UDim2_new(1, -16, 0, 26)
+TitleLabel.Position = UDim2_new(0, 8, 0, 4)
+TitleLabel.BackgroundTransparency = 1
+TitleLabel.Font = Enum.Font.GothamBold
+TitleLabel.TextColor3 = Color3_fromRGB(0, 255, 150)
+TitleLabel.TextSize = 13
+TitleLabel.TextXAlignment = Enum.TextXAlignment.Left
+TitleLabel.Text = "G&B Aura  [RShift: UI]"
+TitleLabel.Parent = MainFrame
+
+local function makeButton(yPos, text)
+    local btn = Instance_new("TextButton")
+    btn.Size = UDim2_new(1, -16, 0, 26)
+    btn.Position = UDim2_new(0, 8, 0, yPos)
+    btn.BackgroundColor3 = Color3_fromRGB(30, 32, 42)
+    btn.BorderSizePixel = 0
+    btn.Font = Enum.Font.GothamSemibold
+    btn.TextColor3 = Color3_fromRGB(235, 240, 245)
+    btn.TextSize = 12
+    btn.Text = text
+    btn.AutoButtonColor = true
+    btn.Parent = MainFrame
+
+    local corner = Instance_new("UICorner")
+    corner.CornerRadius = UDim_new(0, 6)
+    corner.Parent = btn
+    return btn
 end
 
-toggle("Hitbox Expander", function(v)
-    State.Hitbox = v
-    if v then
-        for _, obj in ipairs(Workspace:GetDescendants()) do
-            if obj:IsA("Model") then setupNPC(obj) end
+local KeybindButton = makeButton(34, "Hold Key: [" .. Config.HoldKey.Name .. "]")
+local HeadButton    = makeButton(65, "Target Head: " .. (Config.TargetHead and "ON" or "OFF"))
+local RepairButton  = makeButton(96, "Auto Repair: " .. (Config.AutoRepair and "ON" or "OFF"))
+
+local function disconnectList(list)
+    for i = 1, #list do
+        local conn = list[i]
+        if conn and conn.Disconnect then
+            conn:Disconnect()
         end
-    else
-        removeHitboxes()
     end
-end)
-
-Workspace.DescendantAdded:Connect(function(obj)
-    if not State.Hitbox then return end
-    if obj:IsA("Model") then
-        task.defer(setupNPC, obj)
-    elseif obj.Name == "Head" then
-        local model = obj:FindFirstAncestorOfClass("Model")
-        if model then task.defer(setupNPC, model) end
-    end
-end)
-
--- AUTO REPAIR: scans buildings in all owner folders.
--- The server still decides whether this player is allowed to repair each building.
-section("BUILDING")
-
-local function getHammer()
-    local character = Player.Character
-    local hammer = character and character:FindFirstChild("Hammer")
-    if not hammer then
-        local backpack = Player:FindFirstChild("Backpack")
-        hammer = backpack and backpack:FindFirstChild("Hammer")
-    end
-    return hammer
+    table_clear(list)
 end
 
-local function getBuildingPosition(building)
-    if building:IsA("BasePart") then return building.Position end
-    if building:IsA("Model") then
-        local ok, pivot = pcall(function() return building:GetPivot() end)
-        if ok then return pivot.Position end
+local function swapRemove(list, cache, key)
+    local data = cache[key]
+    if not data then return nil end
+
+    local idx = data.Index
+    local lastIdx = #list
+    if idx ~= lastIdx then
+        local lastData = list[lastIdx]
+        list[idx] = lastData
+        lastData.Index = idx
     end
-    local part = building:FindFirstChildWhichIsA("BasePart", true)
-    return part and part.Position
+    list[lastIdx] = nil
+    cache[key] = nil
+    return data
 end
 
-local function repairNearby()
-    if not State.Repair then return end
-    local character = Player.Character
-    local root = character and character:FindFirstChild("HumanoidRootPart")
-    local hammer = getHammer()
-    local event = hammer and hammer:FindFirstChild("RemoteEvent")
-    local folder = Workspace:FindFirstChild("Buildings")
-    if not root or not event or not event:IsA("RemoteEvent") or not folder then return end
-
-    local checked = {}
-    local function inspect(building)
-        if checked[building] then return false end
-        checked[building] = true
-        local health = building:FindFirstChild("BuildingHealth")
-        if not health or not health:IsA("NumberValue") then return false end
-        local maxHealth = health:GetAttribute("MaxHealth")
-        if not maxHealth or health.Value >= maxHealth then return false end
-        local position = getBuildingPosition(building)
-        if not position or (root.Position - position).Magnitude > REPAIR_RANGE then return false end
-        event:FireServer("Repair", health)
-        return true
+local function getSwingArgs(tool)
+    local anims = tool:FindFirstChild("Animations")
+    if anims then
+        if anims:FindFirstChild("SwingRight") then
+            return "Side", "Right"
+        elseif anims:FindFirstChild("SwingLeft") then
+            return "Side", "Left"
+        elseif anims:FindFirstChild("SwingDown") then
+            return "Over", "Up"
+        elseif anims:FindFirstChild("Thrust") then
+            return "Down", "Down"
+        end
     end
+    return "Side", "Right"
+end
 
-    for _, item in ipairs(folder:GetChildren()) do
-        if inspect(item) then return end
-        if item:IsA("Folder") then
-            for _, building in ipairs(item:GetChildren()) do
-                if inspect(building) then return end
+local function isBayonetReady(tool, config)
+    local hasBayonet = (config and config:GetAttribute("HasBayonet") == true)
+        or (tool:GetAttribute("HasBayonet") == true)
+        or (tool:FindFirstChild("HasBayonet") ~= nil)
+        or (tool:FindFirstChild("Bayonet") ~= nil)
+        or (string.find(tool.Name, "Bayonet") ~= nil and not MeleeNames[tool.Name])
+
+    if not hasBayonet then return false end
+
+    local detachName = config and config:GetAttribute("DetachableBayonet")
+    if detachName then
+        local backpack = LocalPlayer:FindFirstChild("Backpack")
+        local detachTool = backpack and backpack:FindFirstChild(detachName)
+        if detachTool and not detachTool:HasTag("GrayoutTool") then
+            return false
+        end
+        local modelRef = tool:FindFirstChild("ModelReference")
+        local gunModel = modelRef and modelRef.Value
+        if gunModel then
+            local bayoPart = gunModel:FindFirstChild("Bayonet")
+            if bayoPart and bayoPart:IsA("Model") then
+                bayoPart = bayoPart:FindFirstChild("Bayonet") or bayoPart:FindFirstChildOfClass("BasePart")
+            end
+            if bayoPart and bayoPart:IsA("BasePart") and bayoPart.Transparency >= 1 then
+                return false
             end
         end
     end
+
+    return true
 end
 
-toggle("Auto Repair", function(v) State.Repair = v end)
+local function updateEquippedTool(char)
+    currentWeapon = nil
+    currentHammer = nil
+    if not char then return end
 
-task.spawn(function()
-    while gui.Parent do
-        if State.Repair then pcall(repairNearby) end
-        task.wait(REPAIR_INTERVAL)
+    local tool = char:FindFirstChildOfClass("Tool")
+    if not tool then return end
+
+    local remote = tool:FindFirstChild("RemoteEvent") or tool:FindFirstChild("Remote")
+    local hrp = char:FindFirstChild("HumanoidRootPart")
+    local head = char:FindFirstChild("Head")
+    if not (remote and hrp and head) then return end
+
+    local toolName = tool.Name
+    if HammerNames[toolName] or tool:FindFirstChild("BuildMenu") or tool:FindFirstChild("UpdateLook") then
+        currentHammer = {
+            Remote        = remote,
+            HRP           = hrp,
+            Head          = head,
+            OnlyConstruct = (toolName == "ClawHammer")
+        }
+        return
     end
-end)
 
--- PLAYER SPEED
-section("PLAYER")
-local function setupSpeed(character)
-    if speedConnection then speedConnection:Disconnect(); speedConnection = nil end
-    if not State.Speed then return end
-    local humanoid = character:WaitForChild("Humanoid", 5)
-    if not humanoid or not State.Speed then return end
-    lastSpeed = humanoid.WalkSpeed
+    if toolName == "Blessing" or toolName == "Divinity" then return end
 
-    local function setSpeed(value)
-        internalSpeedChange = true
-        humanoid.WalkSpeed = value
-        lastSpeed = value
-        internalSpeedChange = false
+    local config = tool:FindFirstChild("Configuration")
+    local isMelee = MeleeNames[toolName] or tool:GetAttribute("Melee") == true
+    local isBayonet = (not isMelee) and isBayonetReady(tool, config)
+
+    if isMelee or isBayonet then
+        local swingCat, swingType = getSwingArgs(tool)
+        currentWeapon = {
+            Tool        = tool,
+            Remote      = remote,
+            HRP         = hrp,
+            Char        = char,
+            IsBayonet   = isBayonet,
+            SwingCat    = swingCat,
+            SwingType   = isBayonet and "Up" or swingType,
+            BaseMaxHits = (config and config:GetAttribute("MaxHits")) or Config.MaxCleaveTargets,
+            HitBuff     = tool:FindFirstChild("HitIncreaseBuff")
+        }
     end
+end
 
-    if humanoid.WalkSpeed < DEFAULT_SPEED then setSpeed(DEFAULT_SPEED) end
-    speedConnection = humanoid:GetPropertyChangedSignal("WalkSpeed"):Connect(function()
-        if internalSpeedChange or not State.Speed then return end
-        local current = humanoid.WalkSpeed
-        if current < DEFAULT_SPEED then
-            setSpeed(DEFAULT_SPEED)
-        elseif current > lastSpeed then
-            setSpeed(current + BONUS_SPEED)
-        else
-            lastSpeed = current
+local function setupCharacter(char)
+    if not char then return end
+    disconnectList(charConns)
+    repairParams.FilterDescendantsInstances = { char }
+
+    table_insert(charConns, char.ChildAdded:Connect(function(child)
+        if child:IsA("Tool") then
+            task_defer(updateEquippedTool, char)
         end
-    end)
-end
-
-toggle("Auto Speed", function(v)
-    State.Speed = v
-    if v and Player.Character then
-        task.spawn(setupSpeed, Player.Character)
-    elseif speedConnection then
-        speedConnection:Disconnect()
-        speedConnection = nil
-    end
-end)
-
-Player.CharacterAdded:Connect(function(character)
-    if State.Speed then task.spawn(setupSpeed, character) end
-end)
-
--- BACKPACK GUI: Backpack is a Frame inside BackpackGui.
-section("BACKPACK")
-
-local function getBackpackObjects()
-    local screen = PlayerGui:FindFirstChild("BackpackGui")
-    local frame = screen and screen:FindFirstChild("Backpack")
-    return screen, frame
-end
-
-local function setBackpackOn()
-    local screen, frame = getBackpackObjects()
-    if not screen then return end
-
-    if backpackGuiRef ~= screen then
-        backpackGuiRef = screen
-        backpackOriginalState = screen.Enabled
-    end
-
-    screen.Enabled = true
-    if frame and frame:IsA("GuiObject") then
-        frame.Visible = true
-    end
-end
-
-local function restoreBackpack()
-    if backpackGuiRef and backpackGuiRef.Parent and backpackOriginalState ~= nil then
-        backpackGuiRef.Enabled = backpackOriginalState
-    end
-    backpackGuiRef = nil
-    backpackOriginalState = nil
-end
-
-toggle("Auto Backpack", function(v)
-    State.Backpack = v
-    if v then
-        setBackpackOn()
-    else
-        restoreBackpack()
-    end
-end)
-
-PlayerGui.ChildAdded:Connect(function(child)
-    if child.Name == "BackpackGui" and State.Backpack then
-        task.defer(setBackpackOn)
-    end
-end)
-
-task.spawn(function()
-    while gui.Parent do
-        if State.Backpack then pcall(setBackpackOn) end
-        task.wait(BACKPACK_INTERVAL)
-    end
-end)
-
--- CALLOUT PANEL
-section("CALLOUT")
-
-local calloutFrame = Instance.new("Frame")
-calloutFrame.Name = "CalloutFrame"
-calloutFrame.Size = UDim2.fromOffset(170, 245)
-calloutFrame.Position = UDim2.new(0.5, 120, 0.35, 0)
-calloutFrame.BackgroundColor3 = BLACK
-calloutFrame.BorderSizePixel = 0
-calloutFrame.Visible = false
-calloutFrame.Parent = gui
-corner(calloutFrame, 8)
-
-local calloutTitle = Instance.new("TextLabel")
-calloutTitle.Size = UDim2.new(1, 0, 0, 32)
-calloutTitle.BackgroundColor3 = RED
-calloutTitle.Text = "CALLOUT"
-calloutTitle.TextColor3 = WHITE
-calloutTitle.Font = Enum.Font.GothamBold
-calloutTitle.TextSize = 13
-calloutTitle.Parent = calloutFrame
-corner(calloutTitle, 7)
-
-local calloutList = Instance.new("Frame")
-calloutList.Position = UDim2.fromOffset(5, 37)
-calloutList.Size = UDim2.new(1, -10, 1, -42)
-calloutList.BackgroundTransparency = 1
-calloutList.Parent = calloutFrame
-
-local calloutLayout = Instance.new("UIListLayout")
-calloutLayout.Padding = UDim.new(0, 4)
-calloutLayout.Parent = calloutList
-
-for _, name in ipairs({"Cuirassier", "Runner", "Shambler", "Zapper", "Bomber", "Igniter"}) do
-    local button = Instance.new("TextButton")
-    button.Size = UDim2.new(1, 0, 0, 30)
-    button.BackgroundColor3 = DARK
-    button.BorderSizePixel = 0
-    button.Text = name
-    button.TextColor3 = RED
-    button.Font = Enum.Font.GothamBold
-    button.TextSize = 11
-    button.Parent = calloutList
-    corner(button, 5)
-
-    button.Activated:Connect(function()
-        local character = Player.Character
-        local event = character and character:FindFirstChild("TriggerVoice")
-        if event and event:IsA("RemoteEvent") then
-            event:FireServer("CalloutZombie", name)
+    end))
+    table_insert(charConns, char.ChildRemoved:Connect(function(child)
+        if child:IsA("Tool") then
+            task_defer(updateEquippedTool, char)
         end
-    end)
+    end))
+    updateEquippedTool(char)
 end
 
-toggle("Callout GUI", function(v)
-    State.Callout = v
-    calloutFrame.Visible = v
-end)
+table_insert(globalConns, LocalPlayer.CharacterAdded:Connect(setupCharacter))
+if LocalPlayer.Character then
+    setupCharacter(LocalPlayer.Character)
+end
 
--- HIDE / SHOW
-local hide = Instance.new("TextButton")
-hide.Name = "HideButton"
-hide.Size = UDim2.fromOffset(90, 31)
-hide.Position = UDim2.new(0, 10, 0.5, 0)
-hide.BackgroundColor3 = RED
-hide.BorderSizePixel = 0
-hide.Text = "ẨN GUI"
-hide.TextColor3 = WHITE
-hide.TextSize = 11
-hide.Font = Enum.Font.GothamBold
-hide.Parent = gui
-corner(hide, 6)
+local function cleanupZombie(model)
+    local data = swapRemove(zombieList, zombieCache, model)
+    if data then
+        if data.ConnDied then data.ConnDied:Disconnect() end
+        if data.ConnAncestry then data.ConnAncestry:Disconnect() end
+    end
+end
 
-hide.Activated:Connect(function()
-    main.Visible = not main.Visible
-    hide.Text = main.Visible and "ẨN GUI" or "HIỆN GUI"
-end)
+local function cacheZombie(model)
+    if not (model and model:IsA("Model")) or zombieCache[model] then return end
+    task_defer(function()
+        if not model.Parent or zombieCache[model] then return end
 
--- DRAG (MOUSE + TOUCH)
-local function makeDraggable(handle, target)
-    local dragging = false
-    local startInput
-    local startPosition
-    local activeTouch
+        local humanoid = model:FindFirstChild("Zombie") or model:FindFirstChildOfClass("Humanoid")
+        local hrp      = model:FindFirstChild("HumanoidRootPart") or model:FindFirstChild("Torso") or model:FindFirstChild("Head")
+        if not (humanoid and hrp) then return end
 
-    handle.InputBegan:Connect(function(input)
-        if input.UserInputType == Enum.UserInputType.MouseButton1
-            or input.UserInputType == Enum.UserInputType.Touch then
-            dragging = true
-            startInput = input.Position
-            startPosition = target.Position
-            if input.UserInputType == Enum.UserInputType.Touch then
-                activeTouch = input
+        local orig = model:FindFirstChild("Orig")
+        local idx = #zombieList + 1
+        local data = {
+            Index        = idx,
+            Model        = model,
+            Humanoid     = humanoid,
+            HRP          = hrp,
+            Head         = model:FindFirstChild("Head") or hrp,
+            Torso        = model:FindFirstChild("Torso") or hrp,
+            TargetEntity = (orig and orig:IsA("ObjectValue") and orig.Value) or model,
+            ConnDied     = nil,
+            ConnAncestry = nil
+        }
+
+        data.ConnDied = humanoid.Died:Once(function()
+            cleanupZombie(model)
+        end)
+        data.ConnAncestry = model.AncestryChanged:Connect(function(_, parent)
+            if not parent then
+                cleanupZombie(model)
             end
-            input.Changed:Connect(function()
-                if input.UserInputState == Enum.UserInputState.End then
-                    dragging = false
-                    activeTouch = nil
+        end)
+
+        zombieList[idx] = data
+        zombieCache[model] = data
+    end)
+end
+
+local function bindZombiesFolder(folder)
+    disconnectList(zombieFolderConns)
+    if not folder then return end
+
+    table_insert(zombieFolderConns, folder.ChildAdded:Connect(cacheZombie))
+    table_insert(zombieFolderConns, folder.ChildRemoved:Connect(cleanupZombie))
+
+    local children = folder:GetChildren()
+    for i = 1, #children do
+        cacheZombie(children[i])
+    end
+end
+
+local existingZombies = workspace:FindFirstChild("Zombies")
+if existingZombies then
+    bindZombiesFolder(existingZombies)
+end
+
+table_insert(globalConns, workspace.ChildAdded:Connect(function(child)
+    if child.Name == "Zombies" and child:IsA("Folder") then
+        bindZombiesFolder(child)
+    end
+end))
+
+table_insert(globalConns, workspace.ChildRemoved:Connect(function(child)
+    if child.Name == "Zombies" then
+        for i = #zombieList, 1, -1 do
+            cleanupZombie(zombieList[i].Model)
+        end
+    end
+end))
+
+local function cleanupRepairTarget(healthObj)
+    local data = swapRemove(repairList, repairCache, healthObj)
+    if data and data.ConnAncestry then
+        data.ConnAncestry:Disconnect()
+    end
+end
+
+local function registerHealthObj(healthObj, ownerRoot, isConstruct)
+    if not healthObj or not healthObj.Parent or repairCache[healthObj] then return end
+    if not (healthObj:IsA("IntValue") or healthObj:IsA("NumberValue")) then return end
+
+    local parent = healthObj.Parent
+    local part = (parent:IsA("BasePart") and parent)
+        or (ownerRoot:IsA("BasePart") and ownerRoot)
+        or (ownerRoot:IsA("Model") and ownerRoot.PrimaryPart)
+        or parent:FindFirstChild("Bound")
+        or ownerRoot:FindFirstChild("Bound")
+        or ownerRoot:FindFirstChildWhichIsA("BasePart", true)
+
+    if not part then return end
+
+    local idx = #repairList + 1
+    local data = {
+        Index        = idx,
+        Model        = ownerRoot,
+        HealthObj    = healthObj,
+        Part         = part,
+        IsConstruct  = isConstruct,
+        ConnAncestry = healthObj.AncestryChanged:Connect(function(_, newParent)
+            if not newParent then
+                cleanupRepairTarget(healthObj)
+            end
+        end)
+    }
+    repairList[idx] = data
+    repairCache[healthObj] = data
+end
+
+local function scanRepairDescendants(root, isConstruct)
+    if not root or not root.Parent then return end
+    for _, desc in root:GetDescendants() do
+        if desc.Name == "BuildingHealth" or desc.Name == "ConstructHealth" then
+            registerHealthObj(desc, root, isConstruct)
+        end
+    end
+end
+
+local function watchRepairRoot(root, isConstruct)
+    if not root or not root.Parent then return end
+    scanRepairDescendants(root, isConstruct)
+    table_insert(isConstruct and globalConns or buildingConns, root.DescendantAdded:Connect(function(desc)
+        if desc.Name == "BuildingHealth" or desc.Name == "ConstructHealth" then
+            task_defer(registerHealthObj, desc, root, isConstruct)
+        end
+    end))
+end
+
+local function bindBuildingOwnerFolder(folder)
+    table_insert(buildingConns, folder.ChildAdded:Connect(function(child)
+        watchRepairRoot(child, false)
+    end))
+    local children = folder:GetChildren()
+    for i = 1, #children do
+        watchRepairRoot(children[i], false)
+    end
+end
+
+local function bindBuildingsRoot(buildings)
+    disconnectList(buildingConns)
+    if not buildings then return end
+
+    table_insert(buildingConns, buildings.ChildAdded:Connect(function(child)
+        if child:IsA("Folder") then
+            bindBuildingOwnerFolder(child)
+        elseif child:IsA("Model") then
+            watchRepairRoot(child, false)
+        end
+    end))
+
+    local children = buildings:GetChildren()
+    for i = 1, #children do
+        local child = children[i]
+        if child:IsA("Folder") then
+            bindBuildingOwnerFolder(child)
+        elseif child:IsA("Model") then
+            watchRepairRoot(child, false)
+        end
+    end
+end
+
+local existingBuildings = workspace:FindFirstChild("Buildings")
+if existingBuildings then
+    bindBuildingsRoot(existingBuildings)
+end
+
+table_insert(globalConns, workspace.ChildAdded:Connect(function(child)
+    if child.Name == "Buildings" then
+        bindBuildingsRoot(child)
+    end
+end))
+
+for _, env in CollectionService:GetTagged("EnvironmentalConstruct") do
+    watchRepairRoot(env, true)
+end
+table_insert(globalConns, CollectionService:GetInstanceAddedSignal("EnvironmentalConstruct"):Connect(function(env)
+    watchRepairRoot(env, true)
+end))
+
+local function checkAutoRepair(hammerData)
+    local myPos = hammerData.HRP.Position
+    local mx, my, mz = myPos.X, myPos.Y, myPos.Z
+    local hammerRemote = hammerData.Remote
+    local onlyConstruct = hammerData.OnlyConstruct
+
+    for i = #repairList, 1, -1 do
+        local data = repairList[i]
+        local healthObj = data.HealthObj
+        local model = data.Model
+        if not (healthObj.Parent and model.Parent) then
+            cleanupRepairTarget(healthObj)
+        elseif not onlyConstruct or data.IsConstruct then
+            if not data.IsConstruct or (model:GetAttribute("FullyBuilt") ~= true and model:GetAttribute("OnCooldown") ~= true) then
+                local maxHealth = healthObj:GetAttribute("MaxHealth")
+                    or (healthObj.Parent and healthObj.Parent:GetAttribute("MaxHealth"))
+                    or model:GetAttribute("MaxHealth")
+                    or 100
+                if healthObj.Value < maxHealth then
+                    local p = data.Part.Position
+                    local dx, dy, dz = p.X - mx, p.Y - my, p.Z - mz
+                    if (dx * dx + dy * dy + dz * dz) <= REPAIR_RADIUS_SQ then
+                        hammerRemote:FireServer("Repair", healthObj)
+                        return
+                    end
                 end
-            end)
+            end
         end
-    end)
+    end
 
-    UIS.InputChanged:Connect(function(input)
-        if not dragging then return end
-        if activeTouch and input.UserInputType == Enum.UserInputType.Touch
-            and input ~= activeTouch then return end
-        if input.UserInputType == Enum.UserInputType.MouseMovement
-            or input.UserInputType == Enum.UserInputType.Touch then
-            local delta = input.Position - startInput
-            target.Position = UDim2.new(
-                startPosition.X.Scale, startPosition.X.Offset + delta.X,
-                startPosition.Y.Scale, startPosition.Y.Offset + delta.Y
-            )
+    local camera = workspace.CurrentCamera
+    if camera then
+        local rayResult = workspace:Raycast(hammerData.Head.Position, camera.CFrame.LookVector * Config.RepairRadius, repairParams)
+        local hitPart = rayResult and rayResult.Instance
+        if hitPart then
+            local constructHealth = hitPart:FindFirstChild("ConstructHealth")
+            if constructHealth and constructHealth.Value < (constructHealth:GetAttribute("MaxHealth") or 100) then
+                hammerRemote:FireServer("Repair", constructHealth)
+            end
         end
-    end)
-end
-
-makeDraggable(title, main)
-makeDraggable(hide, hide)
-makeDraggable(calloutTitle, calloutFrame)
-
--- ZOMBIE ESP
-local function removeZombieESP(obj)
-    local highlight = zombieHighlights[obj]
-    if highlight then
-        highlight:Destroy()
-        zombieHighlights[obj] = nil
     end
 end
 
-local function scanZombieESP()
-    local camera = Workspace:FindFirstChild("Camera") or Workspace.CurrentCamera
-    if not camera then return end
+local function performAttack(count, weaponData, mx, my, mz)
+    local remoteEvent = weaponData.Remote
+    local isBayonet   = weaponData.IsBayonet
+    local swingType   = weaponData.SwingType
 
-    for _, child in ipairs(camera:GetChildren()) do
-        if child.Name ~= "m_Zombie" then continue end
-        local origin = child:FindFirstChild("Orig")
-        local zombie = origin and origin.Value
-        local color
+    if isBayonet then
+        remoteEvent:FireServer("ThrustBayonet", swingType)
+    else
+        remoteEvent:FireServer("PrepareSwing")
+        remoteEvent:FireServer("Swing", weaponData.SwingCat, swingType)
+    end
 
-        if zombie then
-            local zombieHumanoid = zombie:FindFirstChild("Zombie")
-            if State.Runner and zombieHumanoid and zombieHumanoid.WalkSpeed > 20 then
-                color = Color3.fromRGB(255, 0, 0)
-            elseif State.Bomber and child:FindFirstChild("Barrel") then
-                color = Color3.fromRGB(65, 105, 225)
-            elseif State.Cuirassier and child:FindFirstChild("Sword") then
-                color = Color3.fromRGB(65, 105, 225)
-            elseif State.Zapper and child:FindFirstChild("Axe") then
-                color = Color3.fromRGB(255, 0, 255)
-            end
-        end
+    local isHead   = Config.TargetHead
+    local partName = isHead and "Head" or "Torso"
 
-        if color then
-            local highlight = zombieHighlights[child]
-            if not highlight or not highlight.Parent then
-                highlight = Instance.new("Highlight")
-                highlight.Name = "ESP_Highlight"
-                highlight.Adornee = child
-                highlight.Parent = child
-                zombieHighlights[child] = highlight
-            end
-            highlight.FillColor = color
-            highlight.OutlineColor = color
+    for i = 1, count do
+        local slot = targetBuffer[i]
+        local data = slot.Data
+        local targetEntity = data.TargetEntity or slot.Model
+
+        local basePos = (isHead and data.Head or data.Torso).Position
+        local rx = basePos.X + math_random(-10, 10) * 0.01
+        local ry = basePos.Y + math_random(-10, 10) * 0.01
+        local rz = basePos.Z + math_random(-10, 10) * 0.01
+        local randPos = Vector3_new(rx, ry, rz)
+
+        if isBayonet then
+            remoteEvent:FireServer("Bayonet_HitZombie", targetEntity, randPos, isHead, partName, swingType)
         else
-            removeZombieESP(child)
+            local dx, dy, dz = rx - mx, ry - my, rz - mz
+            local dSq = dx * dx + dy * dy + dz * dz
+            local scale = (dSq > 1) and (25 / math_sqrt(dSq)) or 25
+            remoteEvent:FireServer("HitZombieZM", targetEntity, randPos, isHead, Vector3_new(dx * scale, dy * scale, dz * scale), partName, UP_VECTOR, swingType)
         end
-    end
-
-    for obj in pairs(zombieHighlights) do
-        if not obj.Parent then removeZombieESP(obj) end
     end
 end
 
-local espTimer = 0
-RunService.Heartbeat:Connect(function(dt)
-    espTimer += dt
-    if espTimer >= 0.5 then
-        espTimer = 0
-        scanZombieESP()
+local function getEffectiveMaxTargets(weaponData)
+    local maxTargets = Config.UseWeaponMaxHits and weaponData.BaseMaxHits or Config.MaxCleaveTargets
+    if Config.UseWeaponMaxHits then
+        local char = weaponData.Char
+        if char and char:HasTag("Charging") then
+            maxTargets += 2
+        end
+        if weaponData.HitBuff then
+            maxTargets += weaponData.HitBuff.Value
+        end
     end
+    maxTargets = math_max(1, maxTargets)
+    while #targetBuffer < maxTargets do
+        table_insert(targetBuffer, { Model = nil, Data = nil, DistSq = math.huge })
+    end
+    return maxTargets
+end
+
+table_insert(globalConns, KeybindButton.MouseButton1Click:Connect(function()
+    listeningForKey = true
+    auraEnabled = false
+    IndicatorFrame.Visible = false
+    KeybindButton.Text = "Press any key..."
+end))
+
+table_insert(globalConns, HeadButton.MouseButton1Click:Connect(function()
+    Config.TargetHead = not Config.TargetHead
+    HeadButton.Text = "Target Head: " .. (Config.TargetHead and "ON" or "OFF")
+end))
+
+table_insert(globalConns, RepairButton.MouseButton1Click:Connect(function()
+    Config.AutoRepair = not Config.AutoRepair
+    RepairButton.Text = "Auto Repair: " .. (Config.AutoRepair and "ON" or "OFF")
+end))
+
+table_insert(globalConns, UserInputService.InputBegan:Connect(function(input)
+    if UserInputService:GetFocusedTextBox() then return end
+
+    if listeningForKey then
+        if input.UserInputType == Enum.UserInputType.Keyboard and input.KeyCode ~= Enum.KeyCode.Unknown then
+            if input.KeyCode == Enum.KeyCode.RightShift then
+                KeybindButton.Text = "RightShift reserved!"
+                return
+            end
+            if input.KeyCode ~= Enum.KeyCode.Escape then
+                Config.HoldKey = input.KeyCode
+            end
+            listeningForKey = false
+            KeybindButton.Text = "Hold Key: [" .. Config.HoldKey.Name .. "]"
+        end
+        return
+    end
+
+    if input.KeyCode == Enum.KeyCode.RightShift then
+        MainFrame.Visible = not MainFrame.Visible
+        return
+    end
+
+    if input.KeyCode == Config.HoldKey then
+        auraEnabled = true
+        IndicatorFrame.Visible = true
+    end
+end))
+
+table_insert(globalConns, UserInputService.InputEnded:Connect(function(input)
+    if input.KeyCode == Config.HoldKey then
+        auraEnabled = false
+        IndicatorFrame.Visible = false
+    end
+end))
+
+table_insert(globalConns, RunService.Heartbeat:Connect(function()
+    local now = tick()
+
+    if Config.AutoRepair and currentHammer and (now - lastRepairTick >= Config.RepairInterval) then
+        lastRepairTick = now
+        checkAutoRepair(currentHammer)
+    end
+
+    if auraEnabled and currentWeapon and (now - lastAttackTick >= Config.AttackCooldown) then
+        local myPos = currentWeapon.HRP.Position
+        local mx, my, mz = myPos.X, myPos.Y, myPos.Z
+        local maxTargets = getEffectiveMaxTargets(currentWeapon)
+        local count = 0
+
+        for i = 1, maxTargets do
+            targetBuffer[i].DistSq = math.huge
+        end
+
+        for i = #zombieList, 1, -1 do
+            local data = zombieList[i]
+            local model = data.Model
+            if model.Parent and data.Humanoid.Health > 0 then
+                local p = data.HRP.Position
+                local dx, dy, dz = p.X - mx, p.Y - my, p.Z - mz
+                local distSq = dx * dx + dy * dy + dz * dz
+
+                if distSq <= KILL_RADIUS_SQ and distSq < targetBuffer[maxTargets].DistSq then
+                    local entity = data.TargetEntity or model
+                    if not entity:HasTag("Invincible") then
+                        local insertIdx = maxTargets
+                        for j = 1, maxTargets do
+                            if distSq < targetBuffer[j].DistSq then
+                                insertIdx = j
+                                break
+                            end
+                        end
+
+                        for j = maxTargets, insertIdx + 1, -1 do
+                            local prev = targetBuffer[j - 1]
+                            local curr = targetBuffer[j]
+                            curr.Model  = prev.Model
+                            curr.Data   = prev.Data
+                            curr.DistSq = prev.DistSq
+                        end
+
+                        local slot = targetBuffer[insertIdx]
+                        slot.Model  = model
+                        slot.Data   = data
+                        slot.DistSq = distSq
+
+                        if count < maxTargets then
+                            count += 1
+                        end
+                    end
+                end
+            else
+                cleanupZombie(model)
+            end
+        end
+
+        if count > 0 then
+            lastAttackTick = now
+            performAttack(count, currentWeapon, mx, my, mz)
+        end
+    end
+end))
+
+local function cleanup()
+    disconnectList(globalConns)
+    disconnectList(charConns)
+    disconnectList(zombieFolderConns)
+    disconnectList(buildingConns)
+    for i = #zombieList, 1, -1 do
+        cleanupZombie(zombieList[i].Model)
+    end
+    for i = #repairList, 1, -1 do
+        cleanupRepairTarget(repairList[i].HealthObj)
+    end
+    if ScreenGui then
+        ScreenGui:Destroy()
+    end
+    currentWeapon = nil
+    currentHammer = nil
+end
+
+if env then
+    env.GB_Cleanup = cleanup
+end
 end)
 
-print("holy AI slop why you us it ms storen 🫩✌️🥀")
+if ok then
+    notify("G&B Aura", ("Loaded! Hold [%s] for Kill Aura."):format(Config.HoldKey.Name), 4)
+else
+    if env and env.GB_Cleanup then
+        pcall(env.GB_Cleanup)
+    end
+    notify("G&B Aura - Failed", tostring(err), 6)
+end
