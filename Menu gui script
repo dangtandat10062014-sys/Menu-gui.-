@@ -2,6 +2,15 @@
      My scripts are ALWAYS free and keyless.
      If you find my features or code behind a key system, it's a stolen re-upload, not mine. ]]
 local CHANGELOG = {
+	{"2026-12-28", "Aim, silent aim and all melee helpers now also target mice and bosses (new, tell me if something is off). Other soldiers have their own switch, off by default, because they can be on your side.", true},
+	{"2026-12-28", "New in Visuals: ESP for soldiers, so you also see the mice on The Nutcracker.", true},
+	{"2026-12-28", "Fixed: auto hit jump did nothing on phones with some executors."},
+	{"2026-12-28", "The What's new card now uses your own theme colours."},
+	{"2026-12-28", "Removed auto jump."},
+	{"2026-12-28", "New in Player: auto hit jump, anti fracture, and a soft landing for big drops (untested). Hitbox size now stops at 4.", true},
+	{"2026-12-27", "After a big update, the first start now shows what is new."},
+	{"2026-12-26", "Fixed the menu shadow sitting too high above the window."},
+	{"2026-12-26", "Streamer mode (Theme tab): the hub starts hidden and stays off your screen until you press RightShift.", true},
 	{"2026-12-25", "Safer limits: reach, kill aura range, faster swings, shove radius, hitbox size, walk speed and jump cooldown now stay close to normal (higher saved values are lowered). Long weapons keep their own reach. Kill aura takes short random pauses."},
 	{"2026-12-25", "Released: aim, silent aim, kill aura, hitbox expander, auto shove, repair aura, auto music, ESP and alerts."},
 } -- newest first; add a line for every change, it shows in the menu under Extras > Changelog
@@ -17,6 +26,120 @@ local function set3d(on) -- 3D off: Roblox shows white behind the menu, so lay a
 		sg.Parent = ok and root or game:GetService("CoreGui") G.StizzyyyBlack = sg
 	end)
 end
+do -- What's new: the first start after an update shows its big changes, the CHANGELOG lines that end in ", true". It never holds up or breaks the hub
+	pcall(function()
+		local NAME, FILE, Http = "Guts & Blackpowder Hub", "StizzyyyNews.json", game:GetService("HttpService")
+		local LISTS, known = {{NAME, CHANGELOG}}, pcall(readfile, "StizzyyyDiscord.txt") -- known: this player used my scripts before
+		local ok, seen = pcall(function() return Http:JSONDecode(readfile(FILE)) end)
+		if not (ok and type(seen) == "table") then seen = {} end
+		local news = {}
+		for _, x in ipairs(LISTS) do
+			local last, part, found = seen[x[1]], {}, false
+			for _, e in ipairs(x[2]) do
+				if e[2] == last then found = true break end
+				if e[3] and not seen["=" .. e[2]] then part[#part + 1] = e end -- the same news in another script isn't shown again
+			end
+			-- no record yet: players I know see the three newest changes, someone new sees nothing
+			for i = 1, found and #part or math.min(#part, (last or known) and 3 or 0) do
+				news[#news + 1] = {part[i][1], part[i][2], x[1]}
+				seen["=" .. part[i][2]] = 1
+			end
+			seen[x[1]] = x[2][1][2]
+		end
+		local oks, ui = pcall(readfile, "StizzyyyUI.json")
+		if oks and ui:find('"streamer"%s*:%s*true') then return end -- streamer mode: no popup, it comes once that is off
+		pcall(writefile, FILE, Http:JSONEncode(seen))
+		if #news == 0 then return end
+		task.spawn(pcall, function()
+			local okr, root = pcall(function() return gethui and gethui() end)
+			if not (okr and root) then root = game:GetService("CoreGui") end
+			task.wait(0.6)
+			while root:FindFirstChild("StizzyyyDiscord") do task.wait(0.3) end -- the Discord card goes first
+			local TS, TX, OUT = game:GetService("TweenService"), game:GetService("TextService"), Enum.EasingStyle.Quint
+			-- the player's own theme, read the way the menu reads it: one card design, the menu's colours
+			local THEMES, MENU = {{"Claude Glass", "141311", "4A453F", "F2EEE6", "9A948A", "D97757", "F2B880"}, {"ChatGPT / Codex", "0D0D0D", "3A3A3A", "ECECEC", "8E8EA0", "10A37F", "74AA9C"}, {"Solara", "0E0B16", "3B3157", "F1EEFA", "A39BBF", "9D5CFF", "5B8CFF"}, {"Discord", "1E1F22", "45474E", "F2F3F5", "B5BAC1", "5865F2", "EB459E"}, {"Netflix", "0B0B0B", "363636", "FFFFFF", "B3B3B3", "E50914", "B81D24"}, {"Grok", "000000", "2F2F2F", "FFFFFF", "8B8B8B", "E7E9EA", "6E6E6E"}}, {preset = "Claude Glass", glass = 20} -- name, background, outline, text, muted, primary, secondary
+			pcall(function() for k, v in pairs(Http:JSONDecode(ui)) do MENU[k] = v end end)
+			local T = THEMES[1] for _, t in ipairs(THEMES) do if t[1] == MENU.preset then T = t end end
+			local function hex(h) local okh, c = pcall(Color3.fromHex, tostring(h or "")) return okh and c or nil end
+			local WHITE, BLACK = Color3.new(1, 1, 1), Color3.new(0, 0, 0)
+			local BG, LINE, TEXT, MUTED, HOT = hex(T[2]), hex(T[3]), hex(T[4]), hex(T[5]), hex(MENU.primary) or hex(T[6])
+			local HOT2 = hex(MENU.secondary) or hex(T[7]) or HOT:Lerp(WHITE, 0.45)
+			local FILL = HOT:Lerp(BLACK, 0.12)
+			local INK = FILL.R * 0.299 + FILL.G * 0.587 + FILL.B * 0.114 > 0.62 and BLACK or WHITE -- readable on light accents too
+			local GLASS = (math.clamp(tonumber(MENU.glass) or 0, 0, 60) / 100) ^ 2 -- text in the menu sits on two layers of glass, here on one
+			local BOLD, BODY = Font.new("rbxasset://fonts/families/Montserrat.json", Enum.FontWeight.Bold), Font.new("rbxasset://fonts/families/Montserrat.json", Enum.FontWeight.Medium)
+			local function new(c, p, par) local i = Instance.new(c) for k, v in pairs(p) do i[k] = v end i.Parent = par return i end
+			local function tw(o, t, p, s) local x = TS:Create(o, TweenInfo.new(t, s or OUT, Enum.EasingDirection.Out), p) x:Play() return x end
+			local old = root:FindFirstChild("StizzyyyNews") if old then old:Destroy() end
+			local sg = new("ScreenGui", {Name = "StizzyyyNews", ResetOnSpawn = false, IgnoreGuiInset = true, DisplayOrder = 9998, ZIndexBehavior = Enum.ZIndexBehavior.Sibling}, root)
+			local vp, W, rows, y, day = workspace.CurrentCamera.ViewportSize, 420, {}, 0, nil
+			local fit = math.min(1, vp.X / 450, vp.Y / 380)
+			local function row(text, size, face, color, x, gap)
+				local w = W - 44 - x
+				local tall = TX:GetTextSize(text, size, Enum.Font.GothamMedium, Vector2.new(w, 1e4)).Y + 2
+				rows[#rows + 1] = {Text = text, TextSize = size, FontFace = face, TextColor3 = color, Position = UDim2.fromOffset(x, y), Size = UDim2.fromOffset(w, tall), dot = x > 0}
+				y += tall + gap
+			end
+			for i, e in ipairs(news) do
+				if i > 8 then row("And " .. #news - 8 .. " more. See Extras > Changelog.", 13, BODY, MUTED, 0, 0) break end
+				if e[1] .. e[3] ~= day then
+					day = e[1] .. e[3]
+					local yy, m, d = e[1]:match("(%d+)-(%d+)-(%d+)")
+					if i > 1 then y += 6 end
+					row((#LISTS > 1 and e[3] .. " · " or "") .. (d and tonumber(d) .. " " .. ({"January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"})[tonumber(m)] .. " " .. yy or e[1]), 12, BODY, MUTED, 0, 6)
+				end
+				row(e[2], 14, BODY, TEXT, 16, 8)
+			end
+			local listH = math.min(y, vp.Y * 0.55 / fit)
+			local H = 78 + listH + 66
+			local card = new("CanvasGroup", {AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, 18), Size = UDim2.fromOffset(W, H), BackgroundTransparency = 1, BorderSizePixel = 0, GroupTransparency = 1}, sg)
+			new("UICorner", {CornerRadius = UDim.new(0, 18)}, card)
+			local back = new("Frame", {BackgroundColor3 = WHITE, BackgroundTransparency = GLASS, BorderSizePixel = 0, Size = UDim2.fromScale(1, 1)}, card)
+			new("UICorner", {CornerRadius = UDim.new(0, 18)}, back)
+			new("UIGradient", {Rotation = 90, Color = ColorSequence.new(BG:Lerp(WHITE, 0.14), BG)}, back)
+			local zoom = new("UIScale", {Scale = fit * 0.95}, card)
+			local edge = new("UIStroke", {Color = Color3.new(1, 1, 1), Thickness = 1.3, Transparency = 1}, card)
+			local turn = new("UIGradient", {Color = ColorSequence.new({ColorSequenceKeypoint.new(0, HOT), ColorSequenceKeypoint.new(0.45, LINE), ColorSequenceKeypoint.new(1, HOT2)})}, edge)
+			new("TextLabel", {Text = "What's new", FontFace = BOLD, TextSize = 21, TextColor3 = TEXT, BackgroundTransparency = 1, TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromOffset(22, 18), Size = UDim2.new(1, -44, 0, 24)}, card)
+			new("TextLabel", {Text = NAME, FontFace = BODY, TextSize = 13, TextColor3 = MUTED, BackgroundTransparency = 1, TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromOffset(22, 43), Size = UDim2.new(1, -44, 0, 16)}, card)
+			local beam = new("Frame", {BackgroundColor3 = WHITE, BorderSizePixel = 0, Position = UDim2.fromOffset(22, 68), Size = UDim2.fromOffset(0, 2)}, card)
+			new("UIGradient", {Color = ColorSequence.new(HOT, HOT2)}, beam)
+			local list = new("ScrollingFrame", {BackgroundTransparency = 1, BorderSizePixel = 0, Position = UDim2.fromOffset(22, 82), Size = UDim2.fromOffset(W - 44, listH), CanvasSize = UDim2.fromOffset(0, y), ScrollBarThickness = y > listH + 1 and 3 or 0, ScrollBarImageColor3 = MUTED, ScrollingDirection = Enum.ScrollingDirection.Y}, card)
+			for i, r in ipairs(rows) do
+				local dot, at = r.dot, r.Position r.dot = nil
+				r.BackgroundTransparency, r.TextTransparency, r.TextWrapped, r.TextXAlignment, r.TextYAlignment = 1, 1, true, Enum.TextXAlignment.Left, Enum.TextYAlignment.Top
+				r.Position = at + UDim2.fromOffset(0, 10)
+				local l = new("TextLabel", r, list)
+				local b = dot and new("Frame", {BackgroundColor3 = HOT, BackgroundTransparency = 1, BorderSizePixel = 0, Position = UDim2.fromOffset(-14, 6), Size = UDim2.fromOffset(6, 6)}, l)
+				if b then new("UICorner", {CornerRadius = UDim.new(1, 0)}, b) end
+				task.delay(0.16 + math.min(i, 8) * 0.05, function() tw(l, 0.4, {TextTransparency = 0, Position = at}) if b then tw(b, 0.4, {BackgroundTransparency = 0}) end end)
+			end
+			local btn = new("TextButton", {Text = "", AutoButtonColor = true, BackgroundColor3 = WHITE, BorderSizePixel = 0, AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -22, 1, -18), Size = UDim2.fromOffset(112, 36)}, card)
+			new("UICorner", {CornerRadius = UDim.new(1, 0)}, btn)
+			new("UIGradient", {Rotation = 90, Color = ColorSequence.new(FILL, HOT:Lerp(BLACK, INK == BLACK and 0.2 or 0.35))}, btn)
+			new("TextLabel", {Text = "Got it", FontFace = BOLD, TextSize = 14, TextColor3 = INK, BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1)}, btn) -- its own label: the gradient would tint the button's text
+			tw(card, 0.35, {GroupTransparency = 0}) tw(card, 0.55, {Position = UDim2.fromScale(0.5, 0.5)}) tw(zoom, 0.55, {Scale = fit}) tw(edge, 0.6, {Transparency = 0.25}) tw(beam, 0.9, {Size = UDim2.fromOffset(W - 44, 2)})
+			local open = true
+			local function close()
+				if not open then return end
+				open = false
+				tw(edge, 0.18, {Transparency = 1}) tw(zoom, 0.22, {Scale = fit * 0.97})
+				tw(card, 0.22, {GroupTransparency = 1}).Completed:Wait()
+				sg:Destroy()
+			end
+			btn.Activated:Connect(close)
+			-- closes by itself, so nobody's farm waits for it: the line under the title is the clock
+			local stay, t0 = 14 + 3 * #news, os.clock()
+			task.wait(1)
+			while open and sg.Parent and os.clock() - t0 < stay do
+				turn.Rotation = (os.clock() * 50) % 360
+				beam.Size = UDim2.fromOffset((W - 44) * (1 - (os.clock() - t0 - 1) / stay), 2)
+				task.wait()
+			end
+			close()
+		end)
+	end)
+end
 -- Stizzyyy Discord card: the hub loads once the player picks Copy invite / No thanks / X (never breaks the hub)
 do
 	local done = true
@@ -27,6 +150,8 @@ do
 		local FILE = "StizzyyyDiscord.txt" -- asked recently? skip, so server hops and auto-reloads don't stop on it
 		local okr, last = pcall(function() return isfile(FILE) and tonumber(readfile(FILE)) end)
 		if okr and last and os.time() - last < 6 * 3600 then return end
+		local oks, ui = pcall(readfile, "StizzyyyUI.json")
+		if oks and ui:find('"streamer"%s*:%s*true') then return end -- streamer mode: no popup
 		local INVITE = "https://discord.gg/X79eN3ekY8"
 		local TS = game:GetService("TweenService")
 		local ok, root = pcall(function() return gethui and gethui() end)
@@ -87,7 +212,7 @@ end
 --[[ Guts & Blackpowder Hub
      RightShift = show/hide menu · F6 = pause everything
      Zombie aim, silent aim, kill aura, hitbox expander, reach, shove, class tools, alerts and full ESP.
-     Zombies only. Never: Robux, admin or hex-named remotes, moderator detection, player targeting. ]]
+     Zombies and enemy soldiers only. Never: Robux, admin or hex-named remotes, moderator detection, player targeting. ]]
 
 if game.GameId ~= 4342047058 then return end -- Guts & Blackpowder only
 if not game:IsLoaded() then game.Loaded:Wait() end
@@ -95,7 +220,7 @@ local G = getgenv()
 if G.HGNB and G.HGNB.Unload then pcall(G.HGNB.Unload) end
 local H = {conns = {}, insts = {}, alive = true, paused = false, queued = false}
 G.HGNB = H
-print("[Guts & Blackpowder Hub] by Stizzyyy · always free & keyless · rscripts.net/@Stizzyyy | Release stz-194502a5b2ffa230 | Author stz-auth-v1")
+print("[Guts & Blackpowder Hub] by Stizzyyy · always free & keyless · rscripts.net/@Stizzyyy | Release stz-63280c3135da3741 | Author stz-auth-v1")
 function H.Unload() H.alive = false for _, c in ipairs(H.conns) do pcall(c.Disconnect, c) end for _, i in ipairs(H.insts) do pcall(i.Destroy, i) end end -- replaced once fully loaded
 
 local Players = game:GetService("Players")
@@ -126,13 +251,13 @@ local S = {
 	-- class
 	Repair = false, AutoMusic = false, Song = "First", AutoBoost = false,
 	-- player
-	Speed = false, SpeedVal = 17, FastJump = false, JumpGap = 0.5, NoFall = false, AlertBomb = true, AlertCuir = true, AlertInf = true, InfAt = 40,
+	Speed = false, SpeedVal = 17, FastJump = false, JumpGap = 0.5, HitJump = false, NoFall = false, SoftLand = false, NoFracture = false, AlertBomb = true, AlertCuir = true, AlertInf = true, InfAt = 40,
 	-- visuals
 	ESP = true, EspBars = true, EspTeam = true, EspObj = true, EspRange = 300, EspChams = true, EspThrough = true, ChamFill = 75, EspSkeleton = false, EspLines = false, BombRing = true, BombSize = 15,
 	-- zombie types: ESP, aim, melee
-	E_Normal = true, E_Fast = true, E_Barrel = true, E_Igniter = true, E_Cuirassier = true, E_Sapper = true, E_Crawler = true, E_Headless = true, E_BigBoy = true,
-	A_Normal = true, A_Fast = true, A_Barrel = true, A_Igniter = true, A_Cuirassier = true, A_Sapper = true, A_Crawler = true, A_Headless = true, A_BigBoy = true,
-	M_Normal = true, M_Fast = true, M_Barrel = false, M_Igniter = true, M_Cuirassier = true, M_Sapper = true, M_Crawler = true, M_Headless = true, M_BigBoy = true,
+	E_Normal = true, E_Fast = true, E_Barrel = true, E_Igniter = true, E_Cuirassier = true, E_Sapper = true, E_Crawler = true, E_Headless = true, E_BigBoy = true, E_Mouse = true, E_Boss = true, E_Soldier = true,
+	A_Normal = true, A_Fast = true, A_Barrel = true, A_Igniter = true, A_Cuirassier = true, A_Sapper = true, A_Crawler = true, A_Headless = true, A_BigBoy = true, A_Mouse = true, A_Boss = true, A_Soldier = false,
+	M_Normal = true, M_Fast = true, M_Barrel = false, M_Igniter = true, M_Cuirassier = true, M_Sapper = true, M_Crawler = true, M_Headless = true, M_BigBoy = true, M_Mouse = true, M_Boss = true, M_Soldier = false,
 	-- extras
 	Panel = true, Notify = true, AntiAFK = true, ReloadTP = true, No3D = false,
 }
@@ -153,7 +278,7 @@ local PRESETS = {
 	{name = "Grok",           bg = "000000", side = "0A0A0A", card = "151515", stroke = "2F2F2F", text = "FFFFFF", muted = "8B8B8B", primary = "E7E9EA", secondary = "6E6E6E"},
 }
 local THEME_FILE = "StizzyyyUI.json"
-local TH = {preset = "Claude Glass", glass = 20}
+local TH = {preset = "Claude Glass", glass = 20, streamer = false}
 pcall(function() local t = Http:JSONDecode(readfile(THEME_FILE)) for k, v in pairs(t) do TH[k] = v end end)
 TH.glass = math.clamp(tonumber(TH.glass) or 20, 20, 45) -- below 20% the glass loses its depth
 local function presetOf(n) for _, p in ipairs(PRESETS) do if p.name == n then return p end end return PRESETS[1] end
@@ -249,7 +374,7 @@ local Shadow = inst("ImageLabel", {Image = "rbxassetid://6015897843", ImageColor
 do
 local function syncShadow()
 	Shadow.Visible = Win.Visible
-	Shadow.Position = UDim2.fromOffset(Win.AbsolutePosition.X - 22, Win.AbsolutePosition.Y - 14)
+	Shadow.Position = UDim2.fromOffset(Win.AbsolutePosition.X - Gui.AbsolutePosition.X - 22, Win.AbsolutePosition.Y - Gui.AbsolutePosition.Y - 14)
 	Shadow.Size = UDim2.fromOffset(Win.AbsoluteSize.X + 44, Win.AbsoluteSize.Y + 44)
 end
 for _, p in ipairs({"AbsolutePosition", "AbsoluteSize", "Visible"}) do conn(Win:GetPropertyChangedSignal(p), syncShadow) end
@@ -337,6 +462,7 @@ end
 -- our own Visible changes are skipped (signals can arrive late, so count them instead of using a flag)
 local ignoreVis = 0
 local function setVis(v) if Win.Visible ~= v then ignoreVis += 1 Win.Visible = v end end
+if TH.streamer then Win.Visible = false end -- streamer mode starts hidden
 conn(Win:GetPropertyChangedSignal("Visible"), function()
 	if ignoreVis > 0 then ignoreVis -= 1 return end
 	if WS.anim then return end
@@ -356,8 +482,10 @@ task.defer(openAnim)end
 
 -- floating liquid glass button to bring the menu back on phones (no RightShift there)
 -- phones/tablets only: a round glass button with a menu icon; tap = show/hide, drag = move it
+local TogGui = inst("ScreenGui", {Name = Gui.Name .. "T", ResetOnSpawn = false, ZIndexBehavior = Enum.ZIndexBehavior.Sibling, DisplayOrder = 50}, Gui.Parent)
+Gui.Destroying:Connect(function() TogGui:Destroy() end)
 local Tog = th(inst("TextButton", {Text = "≡", FontFace = face(SEMI), TextSize = 28, AutoButtonColor = false,
-	Position = UDim2.new(0, 14, 0.5, -26), Size = UDim2.fromOffset(52, 52), Visible = UIS.TouchEnabled and not UIS.KeyboardEnabled}, Gui), "TextColor3", "text")
+	Position = UDim2.new(0, 14, 0.5, -26), Size = UDim2.fromOffset(52, 52), Visible = UIS.TouchEnabled and not UIS.KeyboardEnabled}, TogGui), "TextColor3", "text")
 corner(Tog, "pill") liquid(Tog, true) pressable(Tog)
 -- it glows in the theme colour while the menu is hidden, so it's easy to spot
 local togGlow = inst("UIStroke", {Color = C.clay, Thickness = 2, Transparency = 1, ApplyStrokeMode = Enum.ApplyStrokeMode.Border}, Tog)
@@ -367,6 +495,25 @@ dragify(Tog, Tog)
 local togAt
 Tog.InputBegan:Connect(function() togAt = Tog.AbsolutePosition end)
 Tog.Activated:Connect(function() if togAt and (Tog.AbsolutePosition - togAt).Magnitude > 6 then return end Win.Visible = not Win.Visible end)
+
+-- streamer mode: nothing of the menu is on screen while it's closed (ESP and other drawings still show)
+do
+local faint = false
+local function apply()
+	local hide = TH.streamer == true and not Win.Visible
+	Gui.Enabled = not hide
+	if hide == faint then return end
+	faint = hide
+	-- phones: the round button stays, barely visible, or the menu could never be opened again
+	for _, d in ipairs(Tog:GetChildren()) do
+		if d:IsA("UIStroke") then d.Enabled = not hide elseif d:IsA("Frame") then d.Visible = not hide end
+	end
+	Tog.TextTransparency = hide and 0.7 or 0
+	Tog.BackgroundTransparency = hide and 0.95 or math.clamp(TH.glass / 100 + 0.74, 0, 0.95)
+end
+Win:GetPropertyChangedSignal("Visible"):Connect(apply)
+apply()
+end
 H.Tog = Tog
 
 -- sidebar: "MENU" list straight on the glass, active item marked by an accent bar on the window edge
@@ -482,7 +629,8 @@ local function desc(f, l, text, rightPad)
 	inst("UIPadding", {PaddingBottom = UDim.new(0, 10)}, f)
 end
 -- liquid glass switch; when on it fills with the accent and glows
-function UI.el:toggle(text, key, cb, d)
+function UI.el:toggle(text, key, cb, d, store)
+	store = store or S
 	local f = row(self, d and 58) desc(f, lbl(f, text, 78), d, 78)
 	local sw = inst("Frame", {AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -16, 0.5, 0), Size = UDim2.fromOffset(42, 24), BorderSizePixel = 0}, f)
 	if d then sw.AnchorPoint, sw.Position = Vector2.new(1, 0), UDim2.new(1, -16, 0, 9) end
@@ -495,7 +643,7 @@ function UI.el:toggle(text, key, cb, d)
 	corner(knob, "pill")
 	local first = true
 	local function paint()
-		local on = S[key]
+		local on = store[key]
 		sheen.Enabled, g.Enabled, edge.Enabled, shine.Visible = not on, on, not on, not on
 		local t = first and 0 or 0.22
 		tween(sw, t, {BackgroundTransparency = on and 0 or math.clamp(TH.glass / 100 + 0.82, 0, 0.95)})
@@ -508,10 +656,10 @@ function UI.el:toggle(text, key, cb, d)
 		first = false
 	end
 	inst("TextButton", {Text = "", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1)}, f).MouseButton1Click:Connect(function()
-		S[key] = not S[key] paint() if cb then cb(S[key]) end
+		store[key] = not store[key] paint() if cb then cb(store[key]) end
 	end)
 	paint()
-	UI.refresh[#UI.refresh + 1] = function() paint() if cb then cb(S[key]) end end
+	UI.refresh[#UI.refresh + 1] = function() paint() if cb then cb(store[key]) end end
 	UI.repaint[#UI.repaint + 1] = paint
 end
 -- slim track with a glowing accent fill (like the progress ring in the soft glass widget)
@@ -723,6 +871,8 @@ task.defer(function()
 		for _, f in ipairs(repaintPickers) do f() end
 	end, "Shared by all my hubs: pick it once and every hub uses it.", TH)
 	T:slider("Glass (transparency %)", "glass", 20, 45, 1, function() applyTheme() end, nil, TH)
+	T:section("Streaming")
+	T:toggle("Streamer mode​​", "streamer", applyTheme, "The hub starts hidden and no menu or popup is on screen until you press RightShift (phones keep a faint button). ESP and other drawings still show. Shared by all my hubs.", TH)
 	-- colour pickers: hue / saturation / brightness sliders plus a hex box
 	local function picker(label, key)
 		T:section(label)
@@ -783,6 +933,7 @@ local TYPES = { -- the game's Type attribute, the name players know, ESP colour
 	{"Cuirassier", "Cuirassier", Color3.fromRGB(120, 180, 255)}, {"Sapper", "Zapper", Color3.fromRGB(200, 120, 255)},
 	{"Crawler", "Crawler", Color3.fromRGB(120, 170, 100)}, {"Headless", "Headless", Color3.fromRGB(255, 70, 200)},
 	{"BigBoy", "Big Boy", Color3.fromRGB(255, 255, 255)},
+	{"Boss", "Bosses", Color3.fromRGB(255, 60, 255)}, {"Mouse", "Mice", Color3.fromRGB(255, 80, 80)}, {"Soldier", "Other soldiers", Color3.fromRGB(255, 225, 120)}, -- bots, see soldiers()
 }
 local TYPE = {}
 for _, t in ipairs(TYPES) do TYPE[t[1]] = {name = t[2], col = t[3]} end
@@ -792,6 +943,46 @@ local function pinned(c) local p = userState(c, "Pin") return p ~= nil and p ~= 
 
 -- one shared zombie list, refreshed 10x a second
 local LIST = {}
+-- soldiers the game controls live in workspace.Bots; each is drawn as a local model that points back at its body.
+-- The game never tells the client whose side a nation is on: only the mice and headless riders are surely enemies
+local function soldiers(out)
+	local bots = workspace:FindFirstChild("Bots")
+	if not bots or #bots:GetChildren() == 0 then return end
+	local model = {}
+	for _, m in ipairs(workspace.CurrentCamera:GetChildren()) do
+		local o = m.Name == "m_Zombie" and m:FindFirstChild("Orig")
+		if o and o.Value then model[o.Value] = m end
+	end
+	for _, b in ipairs(bots:GetChildren()) do
+		local hum, root, st = b:FindFirstChild("Zombie"), b:FindFirstChild("HumanoidRootPart"), b:FindFirstChild("State")
+		if hum and root and hum.Health > 0 then
+			local m, nation, rider = model[b], b:GetAttribute("Nation"), b:GetAttribute("Class") == "Cavalry"
+			local king = nation == "MouseKingdom" and hum.MaxHealth > 200 -- normal mice have 30 to 40
+			local ty = king and "Boss" or nation == "MouseKingdom" and "Mouse" or b:GetAttribute("Headless") and "Headless" or "Soldier"
+			local name = king and "Mouse King" or ty == "Mouse" and (rider and "Mouse rider" or "Mouse") or ty == "Soldier" and (nation and nation .. " " or "") .. (rider and "rider" or "soldier") or nil
+			out[#out + 1] = {body = b, hum = hum, root = root, model = m, type = ty, name = name, bot = true, state = st and st.Value or "",
+				head = m and m:FindFirstChild("Head") or b:FindFirstChild("Head") or root, torso = m and m:FindFirstChild("Torso") or root}
+		end
+	end
+end
+-- bosses: the game's own weapons treat a "ZombieLike" model as a zombie, so this does too
+local function bosses(out)
+	local known
+	for _, m in ipairs(game:GetService("CollectionService"):GetTagged("ZombieLike")) do
+		local o = m:IsDescendantOf(workspace) and m:FindFirstChild("Orig")
+		local b = o and o.Value
+		if b and b:IsDescendantOf(workspace) then
+			if not known then known = {} for _, e in ipairs(out) do known[e.body] = e end end
+			local e = known[b]
+			local hum, root = b:FindFirstChildWhichIsA("Humanoid"), b:FindFirstChild("HumanoidRootPart") or m:FindFirstChild("HumanoidRootPart")
+			if e then e.type, e.model, e.head, e.torso = "Boss", m, m:FindFirstChild("Head") or e.head, m:FindFirstChild("Torso") or e.torso
+			elseif hum and root and hum.Health > 0 then
+				local st = b:FindFirstChild("State")
+				out[#out + 1] = {body = b, hum = hum, root = root, model = m, type = "Boss", state = st and st:IsA("ValueBase") and tostring(st.Value) or "", head = m:FindFirstChild("Head") or root, torso = m:FindFirstChild("Torso") or root}
+			end
+		end
+	end
+end
 local function refresh()
 	local out = {}
 	for _, b in ipairs(Zombies:GetChildren()) do
@@ -806,6 +997,7 @@ local function refresh()
 				head = m and m:FindFirstChild("Head") or b:FindFirstChild("Head") or root, torso = m and m:FindFirstChild("Torso") or root}
 		end
 	end
+	pcall(soldiers, out) pcall(bosses, out) -- a surprise in these never costs you the zombies
 	LIST = out
 end
 loop(0.1, refresh)
@@ -868,7 +1060,7 @@ local function visible(pos)
 	if os.clock() > rayAt then
 		rayAt = os.clock() + 1
 		rayList = {workspace.CurrentCamera, Zombies, c}
-		for _, n in ipairs({"Players", "IgnoreParts", "Ragdolls", "Projectiles"}) do local f = workspace:FindFirstChild(n) if f then rayList[#rayList + 1] = f end end
+		for _, n in ipairs({"Players", "IgnoreParts", "Ragdolls", "Projectiles", "Bots"}) do local f = workspace:FindFirstChild(n) if f then rayList[#rayList + 1] = f end end
 		rayP.FilterDescendantsInstances = rayList
 	end
 	local from = (c:FindFirstChild("Head") or c.HumanoidRootPart).Position
@@ -885,7 +1077,7 @@ end
 local function controlling()
 	return active() and not Win.Visible and not UIS:GetFocusedTextBox() and not gameMenuOpen() and (type(isrbxactive) ~= "function" or isrbxactive())
 end
-local SPECIAL = {Barrel = true, Cuirassier = true, Sapper = true, Igniter = true, Headless = true}
+local SPECIAL = {Barrel = true, Cuirassier = true, Sapper = true, Igniter = true, Headless = true, Boss = true}
 local AIM = {dpp = 0.2, why = "off"}
 local function pickTarget(fov, check)
 	local cam = workspace.CurrentCamera
@@ -1107,14 +1299,14 @@ loop(0.1, function() -- auto shove: the game's own shove, with its own cooldown
 	if not (o and isGun(o) and o.Action_FirearmMelee) then return end
 	if o.reloading and not S.ShoveReload then return end
 	if (o.lastShove or 0) > tick() then return end
-	if nearest(root.Position, S.ShoveAt, function(e) return e.type ~= "Barrel" end) then side(o.Action_FirearmMelee, o) task.wait(jitter(0.3, 0.5)) end
+	if nearest(root.Position, S.ShoveAt, function(e) return e.type ~= "Barrel" and (e.type ~= "Soldier" or S.M_Soldier) end) then side(o.Action_FirearmMelee, o) task.wait(jitter(0.3, 0.5)) end
 end)
 
 ----------------------------------------------------------------- player: fall, speed, jump
 local LAND = {}
 loop(1, function() -- the landing check belongs to the character, so find it again after each spawn
 	local c, hum = char()
-	if not c or not STRONG or not S.NoFall or LAND.char == c and (LAND.obj or LAND.tries > 5) then return end
+	if not c or not STRONG or not (S.NoFall or S.NoFracture) or LAND.char == c and (LAND.obj or LAND.tries > 5) then return end
 	if LAND.char ~= c then LAND = {char = c, tries = 0} end
 	LAND.tries += 1
 	local ok, o = pcall(ownerOf, hum.FreeFalling, function(u) return rawget(u, "forceDmg") ~= nil and rawget(u, "root") ~= nil end)
@@ -1141,13 +1333,39 @@ loop(0.3, function() -- the game picks your speed from a list of modifiers: add 
 	if speedVal.Value ~= S.SpeedVal then speedVal.Value = S.SpeedVal end
 end)
 local lastJump = 0
-conn(UIS.JumpRequest, function()
-	if not (S.FastJump and active()) or os.clock() - lastJump < math.max(S.JumpGap, 0.5) then return end
+local function jump(gap)
+	if os.clock() - lastJump < gap then return end
 	local c, hum = char()
-	if not c or pinned(c) or hum.FloorMaterial == Enum.Material.Air then return end
+	if not c or hum.Sit or pinned(c) or userState(c, "BrokenLegs") == true or hum.FloorMaterial == Enum.Material.Air then return end
 	lastJump = os.clock()
 	for _ = 1, 3 do hum.JumpPower = 30 hum.Jump = true RunS.Heartbeat:Wait() end -- 30 = the game's own jump power
 	hum.JumpPower = 0 -- the game keeps it at 0 between jumps
+end
+local function jumpGap() return S.FastJump and math.max(S.JumpGap, 0.5) or 1.05 end -- 1 s is the game's own wait
+conn(UIS.JumpRequest, function() if S.FastJump and active() then jump(jumpGap()) end end)
+local swung
+loop(0.05, function() -- hit jump: a swing with a zombie close
+	local c, _, root = char()
+	if not (S.HitJump and active() and root and isMelee(heldTool())) then swung = nil return end
+	local at = c:GetAttribute("SwungMelee") or 0 -- the game writes every swing here: mouse, touch, controller and kill aura
+	local swing = swung ~= nil and at ~= swung
+	swung = at
+	if swing and nearest(root.Position, 10, auraType) then jump(jumpGap()) end
+end)
+conn(RunS.Heartbeat, function() -- soft landing: brake just before the ground after a long drop
+	local _, hum, root = char()
+	if not (S.SoftLand and active() and root) then return end
+	local v = root.AssemblyLinearVelocity
+	if v.Y > -75 or hum.Sit then return end -- -75 studs/s is about a 14 stud drop
+	rayP.FilterDescendantsInstances = {LP.Character, Zombies}
+	rayAt = 0 -- the wall check rebuilds its own list next time
+	if workspace:Raycast(root.Position, Vector3.new(0, v.Y * 0.04 - 3.5, 0), rayP) then root.AssemblyLinearVelocity = Vector3.new(v.X, -20, v.Z) end
+end)
+loop(0.05, function() -- anti fracture: drop the game's own broken legs state on your side
+	if not (S.NoFracture and active()) then return end
+	local o = LAND.obj
+	local sm = o and rawget(o, "StateManager")
+	if sm and LAND.char == LP.Character and rawget(sm, "ActiveStates") and sm.ActiveStates.BrokenLegs then side(sm.RemoveState, sm, "BrokenLegs") end
 end)
 
 ----------------------------------------------------------------- class tools: sapper repair, musician
@@ -1254,7 +1472,7 @@ loop(0.12, function()
 		if not x then x = {tag = makeTag(e.head), head = e.head} ESP[e.body] = x end
 		x.e, x.at = e, i
 		local info = TYPE[e.type]
-		local col, name = info and info.col or Color3.new(1, 1, 1), info and info.name or tostring(e.type)
+		local col, name = info and info.col or Color3.new(1, 1, 1), e.name or info and info.name or tostring(e.type)
 		local extra = ""
 		if e.mate then
 			col, name = Color3.fromRGB(90, 200, 255), e.mate.DisplayName
@@ -1360,57 +1578,57 @@ end)
 
 ----------------------------------------------------------------- menu
 local T = UI.tab("Combat")
-T:label("Aim features only target zombies, and pause while this menu is open. RightShift closes it.")
+T:label("Aim features only target enemies, and pause while this menu is open. RightShift closes it.")
 T:section("Aim")
-T:toggle("Aim​​", "Aim", save, "Moves your aim onto a zombie inside the circle.")
+T:toggle("Aim​​", "Aim", save, "Moves your aim onto an enemy inside the circle.")
 T:choice("Aim mode", "AimMode", {"Assist", "Lock"}, save, "Assist eases toward the target. Lock stays on it.")
 T:toggle("Only while holding aim​​", "AimHold", save, "Right mouse, or L2 on a controller.")
 T:slider("Assist strength %", "AimSmooth", 5, 60, 1, save, "How much of the gap Assist closes each frame.")
 T:section("Targeting")
-T:choice("Priority", "AimPriority", {"Nearest to crosshair", "Nearest to me", "Specials first", "Lowest health"}, save, "Which zombie in the circle is picked.")
+T:choice("Priority", "AimPriority", {"Nearest to crosshair", "Nearest to me", "Specials first", "Lowest health"}, save, "Which enemy in the circle is picked.")
 T:toggle("Aim at the head​​", "AimHead", save, "Off aims at the body.")
-T:toggle("Wall check​​", "WallCheck", save, "Skips zombies behind cover.")
-T:slider("Circle size (pixels)", "AimFOV", 30, 500, 10, save, "Only zombies inside this circle are picked.")
+T:toggle("Wall check​​", "WallCheck", save, "Skips enemies behind cover.")
+T:slider("Circle size (pixels)", "AimFOV", 30, 500, 10, save, "Only enemies inside this circle are picked.")
 T:toggle("Show the circle​​", "ShowFOV", save, "Draws the aim circle.")
-T:slider("Max distance (studs)", "AimDist", 20, 500, 10, save, "Ignores zombies further away.")
+T:slider("Max distance (studs)", "AimDist", 20, 500, 10, save, "Ignores enemies further away.")
 T:section("Guns")
-T:toggle("Silent aim​​", "Silent", save, "Your shots go to the zombie in the circle instead of your crosshair. Spread still applies. Can be flagged." .. NEED)
+T:toggle("Silent aim​​", "Silent", save, "Your shots go to the enemy in the circle instead of your crosshair. Spread still applies. Can be flagged." .. NEED)
 T:toggle("No recoil​​", "NoRecoil", save, "Your camera stays still when you fire." .. NEED)
 T:toggle("Bullet tracers​​", "Tracers", save, "Draws a line along the barrel when you fire. Only you see it." .. NEED)
 T:slider("Tracer time (seconds)", "TracerTime", 0.2, 4, 0.1, save, "How long a tracer stays.")
 T:section("Aim targets")
-for _, t in ipairs(TYPES) do T:toggle(t[2] .. "​​", "A_" .. t[1], save, "Aim and silent aim may pick this type.") end
+for _, t in ipairs(TYPES) do T:toggle(t[2] .. "​​", "A_" .. t[1], save, t[1] == "Soldier" and "Every other soldier the game controls. They can be on your side, so check first." or "Aim and silent aim may pick this type.") end
 
 T = UI.tab("Melee")
 T:section("Kill aura")
-T:toggle("Kill aura​​", "Aura", save, "Swings your held melee weapon at zombies in range, at its own speed. Can be flagged.")
+T:toggle("Kill aura​​", "Aura", save, "Swings your held melee weapon at enemies in range, at its own speed. Can be flagged.")
 T:slider("Aura range (studs)", "AuraRange", 4, 7, 0.5, save, "Longer looks less normal to the server.")
-T:slider("Max targets", "AuraMax", 1, 5, 1, save, "How many nearby zombies get easier to hit. The expander overrides this.")
-T:toggle("Face the target​​", "AuraFace", save, "Turns your character to the zombie. Third person only.")
+T:slider("Max targets", "AuraMax", 1, 5, 1, save, "How many nearby enemies get easier to hit. The expander overrides this.")
+T:toggle("Face the target​​", "AuraFace", save, "Turns your character to the enemy. Third person only.")
 T:choice("Swing", "AuraSwing", {"Keep mine", "Overhead", "Side", "Thrust"}, save, "Used when your weapon has that swing." .. NEED)
 T:slider("Extra delay (seconds)", "AuraGap", 0, 1, 0.05, save, "Added after every swing.")
 T:slider("Randomness (ms)", "AuraRandom", 40, 400, 10, save, "Makes the gaps uneven.")
 T:section("Hits")
-T:toggle("Hitbox expander​​", "Expander", save, "Makes zombies easier to hit with melee. Shrinks up close. Can be flagged.")
-T:slider("Hitbox size", "BoxSize", 2.5, 6, 0.5, save, "Size of the invisible box, in studs.")
-T:slider("Hitbox range (studs)", "BoxRange", 5, 30, 1, save, "Only zombies this close are changed.")
+T:toggle("Hitbox expander​​", "Expander", save, "Makes enemies easier to hit with melee. Shrinks up close. Can be flagged.")
+T:slider("Hitbox size", "BoxSize", 2.5, 4, 0.5, save, "Size of the invisible box, in studs.")
+T:slider("Hitbox range (studs)", "BoxRange", 5, 30, 1, save, "Only enemies this close are changed.")
 T:toggle("Head hits​​", "HeadHit", save, "Kill aura and expander boxes can count as the head.")
-T:slider("Head hit chance %", "HeadChance", 0, 100, 1, save, "Rolled per zombie, again every 1.5 seconds.")
+T:slider("Head hit chance %", "HeadChance", 0, 100, 1, save, "Rolled per enemy, again every 1.5 seconds.")
 T:toggle("Reach​​", "Reach", save, "Your swings land further away. Can be flagged." .. NEED)
 T:slider("Reach (studs)", "ReachDist", 4, 7, 0.5, save, "Most weapons reach 4. Longer weapons keep their own reach.")
 T:toggle("Faster swings​​", "FastSwing", save, "Speeds up your swing. Can be flagged." .. NEED)
 T:slider("Swing speed", "SwingSpeed", 1, 1.2, 0.05, save, "1 is normal.")
 T:section("Weapons")
-T:toggle("Auto equip melee​​", "AutoMelee", save, "Takes out your strongest melee weapon when a zombie is close.")
-T:slider("Equip at (studs)", "MeleeRange", 4, 25, 1, save, "How close a zombie must be.")
+T:toggle("Auto equip melee​​", "AutoMelee", save, "Takes out your strongest melee weapon when an enemy is close.")
+T:slider("Equip at (studs)", "MeleeRange", 4, 25, 1, save, "How close an enemy must be.")
 T:section("Shove")
-T:toggle("Auto shove​​", "AutoShove", save, "Shoves with your gun before a zombie can grab you. Skips bombers. Uses the normal cooldown." .. NEED)
-T:slider("Shove at (studs)", "ShoveAt", 3, 8, 0.5, save, "How close a zombie must be.")
+T:toggle("Auto shove​​", "AutoShove", save, "Shoves with your gun before an enemy can grab you. Skips bombers. Uses the normal cooldown." .. NEED)
+T:slider("Shove at (studs)", "ShoveAt", 3, 8, 0.5, save, "How close an enemy must be.")
 T:toggle("Shove during reload​​", "ShoveReload", save, "Shoving cancels your reload.")
-T:toggle("Wider shove​​", "ShoveWide", save, "Your gun shove catches more zombies. Can be flagged." .. NEED)
+T:toggle("Wider shove​​", "ShoveWide", save, "Your gun shove catches more enemies. Can be flagged." .. NEED)
 T:slider("Shove radius (studs)", "ShoveSize", 3, 5, 0.5, save, "The game's usual radius is 3.")
 T:section("Melee targets")
-for _, t in ipairs(TYPES) do T:toggle(t[2] .. "​​", "M_" .. t[1], save, t[1] == "Barrel" and "Hitting a bomber up close can blow you up." or "Kill aura, expander and auto equip use this type.") end
+for _, t in ipairs(TYPES) do T:toggle(t[2] .. "​​", "M_" .. t[1], save, t[1] == "Barrel" and "Hitting a bomber up close can blow you up." or t[1] == "Soldier" and "Every other soldier the game controls. They can be on your side, so check first." or "Kill aura, expander and auto equip use this type.") end
 
 T = UI.tab("Class")
 T:section("Sapper")
@@ -1426,7 +1644,10 @@ T:toggle("Walk speed​​", "Speed", save, "Stuns and grabs still slow you. Can
 T:slider("Speed", "SpeedVal", 14, 19, 0.5, save, "Normal is 16.")
 T:toggle("Shorter jump cooldown​​", "FastJump", save, "The game waits 1 second between jumps. Can be flagged.")
 T:slider("Jump cooldown (seconds)", "JumpGap", 0.5, 1, 0.05, save, "Time between jumps.")
+T:toggle("Auto hit jump​​", "HitJump", save, "Jumps when you swing with an enemy close. Can be flagged.")
 T:section("Protection")
+T:toggle("Soft landing (big drops)​​", "SoftLand", save, "Brakes you just before the ground after a long drop. Untested: the server may still hurt you. Can be flagged.")
+T:toggle("Anti fracture​​", "NoFracture", save, "Lets you keep moving with broken legs. The server still knows they are broken. Can be flagged." .. NEED)
 T:toggle("No fall stun​​", "NoFall", save, "No stumble or damage from medium falls. Big drops still hurt or kill. Can be flagged." .. NEED)
 T:section("Alerts")
 T:toggle("Bomber fuse​​", "AlertBomb", save, "Warns you when a bomber near you lights its fuse.")
@@ -1446,11 +1667,11 @@ T:toggle("Chams​​", "EspChams", save, "Coloured bodies for the nearest 28.")
 T:toggle("Chams through walls​​", "EspThrough", save, "Off shows only what's in view.")
 T:slider("Chams transparency %", "ChamFill", 0, 100, 5, save, "100 leaves only the outline.")
 T:toggle("Skeleton​​", "EspSkeleton", save, "Lines along the body, nearest 20." .. (tracerOk and "" or " Needs Drawing support."))
-T:toggle("Lines​​", "EspLines", save, "A line from the bottom of your screen to each zombie." .. (tracerOk and "" or " Needs Drawing support."))
+T:toggle("Lines​​", "EspLines", save, "A line from the bottom of your screen to each enemy." .. (tracerOk and "" or " Needs Drawing support."))
 T:toggle("Bomber ring​​", "BombRing", save, "A ring on the ground around bombers.")
 T:slider("Ring size (studs)", "BombSize", 5, 30, 1, save, "Your own safe distance, not the exact blast size.")
 T:section("ESP types")
-for _, t in ipairs(TYPES) do T:toggle(t[2] .. "​​", "E_" .. t[1], save, "Shows this type.") end
+for _, t in ipairs(TYPES) do T:toggle(t[2] .. "​​", "E_" .. t[1], save, t[1] == "Mouse" and "The enemies on The Nutcracker." or t[1] == "Soldier" and "Every other soldier the game controls. They can be on your side." or "Shows this type.") end
 
 local RELOAD = 'if not game:IsLoaded() then game.Loaded:Wait() end task.wait(3) loadstring(game:HttpGet("https://pastefy.app/teB3dPK0/raw?t=" .. os.time()))()'
 T = UI.tab("Extras")
@@ -1646,8 +1867,8 @@ task.spawn(function()
 			local c, hum, root = char()
 			local round = Gameplay:FindFirstChild("RoundNumber")
 			local n = {}
-			for _, e in ipairs(LIST) do n[e.type] = (n[e.type] or 0) + 1 end
-			lines[#lines + 1] = string.format("%s%d zombies", round and round.Value > 0 and ("Wave " .. round.Value .. " · ") or "", #LIST)
+			for _, e in ipairs(LIST) do n[e.type] = (n[e.type] or 0) + 1 if e.bot then n.bots = (n.bots or 0) + 1 end end
+			lines[#lines + 1] = string.format("%s%d zombies%s", round and round.Value > 0 and ("Wave " .. round.Value .. " · ") or "", #LIST - (n.bots or 0), n.bots and " · " .. n.bots .. " soldiers" or "")
 			local sp = {}
 			for _, t in ipairs(TYPES) do if t[1] ~= "Normal" and n[t[1]] then sp[#sp + 1] = t[2] .. " " .. n[t[1]] end end
 			if #sp > 0 then lines[#lines + 1] = table.concat(sp, " · ") end
